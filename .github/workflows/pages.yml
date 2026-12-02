@@ -26,26 +26,24 @@ jobs:
         # Newest saved cache wins (restore-keys prefix match); the run_id key never hits exactly.
         uses: actions/cache/restore@v4
         with:
-          path: desc-cache.json
-          key: descriptions-${{ github.run_id }}
-          restore-keys: descriptions-
-      - name: Pull term from Banner
-        # Set a repo variable TERM (Settings → Secrets and variables → Actions → Variables)
-        # to pin a term like 202701; otherwise the newest term Banner lists is used.
+          path: desc-cache
+          key: descriptions-v2-${{ github.run_id }}
+          restore-keys: descriptions-v2-
+      - name: Pull terms from Banner
+        # Set a repo variable TERMS (Settings → Secrets and variables → Actions → Variables) to the
+        # terms to publish, e.g. "202609 202701" (spaces or commas); otherwise only the newest term is used.
+        env:
+          TERMS: ${{ vars.TERMS }}
         run: |
-          mkdir -p _site/data
-          if [ -n "${{ vars.TERM }}" ]; then
-            uv run yu_banner_pull.py "${{ vars.TERM }}" ${{ vars.DESCRIPTIONS == 'true' && '-d' || '' }} --desc-cache desc-cache.json -o _site/data/current.json
-          else
-            uv run yu_banner_pull.py --latest ${{ vars.DESCRIPTIONS == 'true' && '-d' || '' }} --desc-cache desc-cache.json -o _site/data/current.json
-          fi
+          terms="${TERMS//,/ }"
+          uv run yu_banner_pull.py ${terms:---latest} ${{ vars.DESCRIPTIONS == 'true' && '-d' || '' }} --desc-cache desc-cache --out-dir _site/data
       - name: Save description cache
         # Keyed by content, so a new entry is only written when descriptions actually change (~daily).
-        if: hashFiles('desc-cache.json') != ''
+        if: hashFiles('desc-cache/**') != ''
         uses: actions/cache/save@v4
         with:
-          path: desc-cache.json
-          key: descriptions-${{ hashFiles('desc-cache.json') }}
+          path: desc-cache
+          key: descriptions-v2-${{ hashFiles('desc-cache/**') }}
       - run: cp index.html _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

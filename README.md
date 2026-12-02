@@ -6,9 +6,12 @@ see what fits around your required classes, and lay it out on a weekly grid. Pla
 Data comes from YU's public Banner class search and is refreshed every 30 minutes by a GitHub Action
 (course descriptions are re-pulled once a day). Seat counts can be a little stale — always confirm in Banner before registering.
 
+The semesters published are set by the repo variable `TERMS` (e.g. `202609 202701`); the page shows a dropdown to switch
+between them. Without it, only the newest term is published.
+
 ## Run local
 
-    uv run yu_banner_pull.py -o data/current.json
+    uv run yu_banner_pull.py 202609 202701 --out-dir data
     python -m http.server        # then open http://localhost:8000
 
 # AI WARNING

@@ -35,6 +35,7 @@ button{cursor:pointer}
 .brand .gh:hover{color:var(--ink)}
 .brand .src{font-size:13px;color:var(--mute);margin-top:4px}
 .brand .src b{font-weight:600;color:var(--ink)}
+.brand .src select{height:30px;border:1px solid var(--line);border-radius:8px;background:var(--card);padding:0 6px;font-weight:600;color:var(--ink)}
 .tabs{display:none}
 main{display:grid;grid-template-columns:250px minmax(0,1fr) minmax(0,540px);gap:0;align-items:start}
 #facets{padding:16px;border-right:1px solid var(--line);position:sticky;top:0;max-height:100vh;overflow:auto}
@@ -288,9 +289,16 @@ function renderAll(){renderSrc();renderResults();renderPlan()}
 function renderSrc(){
  if(!DS){$('#src').innerHTML='No data loaded yet.';return}
  const when=DS.fetched?new Date(DS.fetched).toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}):'';
- $('#src').innerHTML=DS.sample?`<b>${esc(DS.termDesc)}</b> · sample sections, not real YU data. Load your term file to replace them.`
-  :`<b>${esc(DS.termDesc)}</b> · ${DS.n} sections${when?' · pulled '+esc(when):''}`;
+ const opts=TERMS.some(x=>x.term===DS.term)?TERMS:[{term:DS.term,termDesc:DS.termDesc},...TERMS];
+ const name=TERMS.length>1?`<select id="termSel" aria-label="Semester">${opts.map(x=>`<option value="${esc(x.term)}" ${x.term===DS.term?'selected':''}>${esc(x.termDesc)}</option>`).join('')}</select>`:`<b>${esc(DS.termDesc)}</b>`;
+ $('#src').innerHTML=DS.sample?`${name} · sample sections, not real YU data. Load your term file to replace them.`
+  :`${name} · ${DS.n} sections${when?' · pulled '+esc(when):''}`;
 }
+/* semesters: data/terms.json lists the published terms (newest first), each in data/<term>.json */
+let TERMS=[];
+const getJSON=async u=>{try{const r=await fetch(u,{cache:'no-cache'});return r.ok?await r.json():null}catch(e){return null}};
+async function switchTerm(t){LS.set('yusb.term',t);$('#src').textContent='Loading…';const d=await getJSON(`data/${t}.json`);
+ try{if(!d)throw 0;ingest(d,'saved')}catch(e){renderSrc();$('#src').insertAdjacentText('beforeend',' · couldn’t load that semester')}}
 function ctxNow(){const p=plan();return{toks:F.q.toLowerCase().split(/\s+/).filter(Boolean),anch:anchors(),plannedCourses:new Set(p.items.map(i=>BY.get(i.key).code))}}
 function renderResults(){
  if(!DS){$('#results').innerHTML='<div class="empty">Load a term file to start.</div>';$('#count').textContent='';$('#fgrid').innerHTML='';return}
@@ -513,6 +521,7 @@ function planAct(a){const p=plan(),id=Math.random().toString(36).slice(2,8);
  else if(a==='img'){if(!p.items.length){$('#copied').textContent='Plan is empty';return}imgModal();return}
  savePlans();renderAll()}
 document.addEventListener('change',e=>{if(e.target.id==='planSel'){P.active=e.target.value;delArm=false;savePlans();renderAll()}
+ if(e.target.id==='termSel')switchTerm(e.target.value);
  if(e.target.id==='imgFrom'||e.target.id==='imgTo'){let a=+$('#imgFrom').value,b=+$('#imgTo').value;
   if(b<=a){if(e.target.id==='imgFrom')b=Math.min(a+1,calRange[1]);a=Math.min(a,b-1);$('#imgFrom').value=a;$('#imgTo').value=b}drawSchedule($('#imgCv'),a,b)}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeOv();if(e.key==='Enter'&&e.target.id==='rn')planAct('rnok');if(e.key==='Enter'&&e.target.dataset?.clear){F.f[e.target.dataset.clear].clear();renderResults()}});
@@ -528,8 +537,11 @@ addEventListener('drop',async e=>{e.preventDefault();dragN=0;$('#drop').classLis
 
 (async()=>{let o=null,emb=null;try{o=await IDB.get('ds')}catch(e){}
  try{const t=document.getElementById('embedded')?.textContent.trim();if(t)emb=JSON.parse(t)}catch(e){}
- for(const u of['data/current.json','sample.json']){if(emb)break;try{const r=await fetch(u,{cache:'no-cache'});if(r.ok)emb=await r.json()}catch(e){}}
- if(emb&&(!o||o.sample||String(o.fetched||'')<String(emb.fetched||'')))o=emb;
+ if(!emb){const idx=await getJSON('data/terms.json');
+  if(Array.isArray(idx)&&idx.length){TERMS=idx;const want=LS.get('yusb.term',null);emb=await getJSON(`data/${(TERMS.find(x=>x.term===want)||TERMS[0]).term}.json`)}}
+ for(const u of['data/current.json','sample.json']){if(emb)break;emb=await getJSON(u)}
+ // A file the user dropped in earlier only wins if it's for the same term and newer than the published one.
+ if(emb&&(!o||o.sample||o.term!==emb.term||String(o.fetched||'')<String(emb.fetched||'')))o=emb;
  if(o){try{ingest(o,'saved')}catch(e){renderAll()}}else renderAll()})();
 }
 </script>
