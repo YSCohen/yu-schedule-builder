@@ -3,8 +3,8 @@
 Unofficial Coursicle-style schedule builder for Yeshiva University. Search every section, filter by category/subject/days/time,
 see what fits around your required classes, and lay it out on a weekly grid. Plans are saved in your browser.
 
-Data comes from YU's public Banner class search and is refreshed every 6 hours by a GitHub Action.
-Seat counts can be a few hours old — always confirm in Banner before registering.
+Data comes from YU's public Banner class search and is refreshed every 30 minutes by a GitHub Action
+(course descriptions are re-pulled once a day). Seat counts can be a little stale — always confirm in Banner before registering.
 
 ## Run local
 

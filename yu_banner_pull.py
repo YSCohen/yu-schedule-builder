@@ -10,6 +10,7 @@ file that the schedule builder page can load.
     uv run yu_banner_pull.py 202701          # pull a specific term code
     uv run yu_banner_pull.py 202701 -d       # also fetch course descriptions (slower)
     uv run yu_banner_pull.py --latest        # newest term, no prompt (for CI)
+    uv run yu_banner_pull.py 202701 -d --desc-cache c.json   # reuse descriptions < 24h old
 
 Output: yu-<term>.json  ({"term", "termDesc", "fetched", "sections": [...raw Banner records...]})
 """
@@ -100,21 +101,45 @@ def strip_html(s: str) -> str:
     return re.sub(r"[ \t]+", " ", html.unescape(s)).strip()
 
 
-def fetch_descriptions(c: httpx.Client, term: str, sections: list[dict]) -> None:
+def load_desc_cache(path: str | None, term: str, max_age_h: float) -> tuple[dict[str, str], str | None]:
+    """Return (cached descriptions, fetched timestamp if still fresh else None). Unusable cache → ({}, None)."""
+    if not path:
+        return {}, None
+    try:
+        with open(path, encoding="utf-8") as f:
+            cache = json.load(f)
+    except (OSError, ValueError):
+        return {}, None
+    if cache.get("term") != term:
+        return {}, None
+    try:
+        age_h = (datetime.now(timezone.utc) - datetime.fromisoformat(cache["fetched"])).total_seconds() / 3600
+    except (KeyError, TypeError, ValueError):
+        age_h = float("inf")
+    return cache.get("descriptions") or {}, cache["fetched"] if age_h < max_age_h else None
+
+
+def fetch_descriptions(c: httpx.Client, term: str, sections: list[dict], cached: dict[str, str], fresh: bool) -> dict[str, str]:
     # One request per distinct course (not per section), politely spaced.
-    by_course: dict[str, str] = {}
+    # With a fresh cache only courses missing from it are fetched; a failed fetch never clobbers a cached description.
+    by_course = dict(cached)
     courses = {s.get("subjectCourse") or f"{s['subject']}{s['courseNumber']}": s["courseReferenceNumber"] for s in sections}
-    for i, (course, crn) in enumerate(courses.items(), 1):
+    todo = {k: v for k, v in courses.items() if not fresh or k not in cached}
+    print(f"  fetching {len(todo)} descriptions ({len(courses) - len(todo)} from cache)", file=sys.stderr)
+    for i, (course, crn) in enumerate(todo.items(), 1):
         try:
             r = c.post(f"{BASE}/searchResults/getCourseDescription", data={"term": term, "courseReferenceNumber": crn})
-            by_course[course] = strip_html(r.text) if r.status_code == 200 else ""
+            text = strip_html(r.text) if r.status_code == 200 else ""
         except httpx.HTTPError:
-            by_course[course] = ""
+            text = ""
+        if text or course not in by_course:
+            by_course[course] = text
         if i % 25 == 0:
-            print(f"  descriptions {i}/{len(courses)}", file=sys.stderr)
+            print(f"  descriptions {i}/{len(todo)}", file=sys.stderr)
         time.sleep(0.25)
     for s in sections:
         s["_description"] = by_course.get(s.get("subjectCourse") or f"{s['subject']}{s['courseNumber']}", "")
+    return by_course
 
 
 def main() -> None:
@@ -123,6 +148,8 @@ def main() -> None:
     ap.add_argument("-d", "--descriptions", action="store_true", help="also fetch course descriptions")
     ap.add_argument("-o", "--out", help="output path (default yu-<term>.json)")
     ap.add_argument("--latest", action="store_true", help="no prompt: use the newest term Banner lists")
+    ap.add_argument("--desc-cache", help="with -d: JSON file to reuse/save descriptions across runs")
+    ap.add_argument("--desc-max-age", type=float, default=24, help="hours before cached descriptions are re-fetched (default 24)")
     a = ap.parse_args()
 
     headers = {"User-Agent": "yu-schedule-builder (personal use)", "X-Requested-With": "XMLHttpRequest"}
@@ -142,10 +169,17 @@ def main() -> None:
         if not sections:
             sys.exit("No sections returned. Is the term published in class search yet?")
         if a.descriptions:
-            fetch_descriptions(c, term, sections)
+            cached, cache_fetched = load_desc_cache(a.desc_cache, term, a.desc_max_age)
+            descs = fetch_descriptions(c, term, sections, cached, fresh=cache_fetched is not None)
+
+    import os
+    if a.descriptions and a.desc_cache:
+        os.makedirs(os.path.dirname(a.desc_cache) or ".", exist_ok=True)
+        with open(a.desc_cache, "w", encoding="utf-8") as f:
+            json.dump({"term": term, "fetched": cache_fetched or datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                       "descriptions": descs}, f, ensure_ascii=False, sort_keys=True)
 
     out = a.out or f"yu-{term}.json"
-    import os
     os.makedirs(os.path.dirname(out) or ".", exist_ok=True)
     with open(out, "w", encoding="utf-8") as f:
         json.dump({"term": term, "termDesc": desc, "fetched": datetime.now(timezone.utc).isoformat(timespec="seconds"),

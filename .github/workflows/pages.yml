@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "17 */6 * * *"   # every 6 hours (UTC)
+    - cron: "*/30 * * * *"   # every 30 minutes (descriptions are cached and re-pulled daily)
   workflow_dispatch:          # "Run workflow" button in the Actions tab
 
 permissions:
@@ -22,16 +22,30 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
+      - name: Restore description cache
+        # Newest saved cache wins (restore-keys prefix match); the run_id key never hits exactly.
+        uses: actions/cache/restore@v4
+        with:
+          path: desc-cache.json
+          key: descriptions-${{ github.run_id }}
+          restore-keys: descriptions-
       - name: Pull term from Banner
         # Set a repo variable TERM (Settings → Secrets and variables → Actions → Variables)
         # to pin a term like 202701; otherwise the newest term Banner lists is used.
         run: |
           mkdir -p _site/data
           if [ -n "${{ vars.TERM }}" ]; then
-            uv run yu_banner_pull.py "${{ vars.TERM }}" ${{ vars.DESCRIPTIONS == 'true' && '-d' || '' }} -o _site/data/current.json
+            uv run yu_banner_pull.py "${{ vars.TERM }}" ${{ vars.DESCRIPTIONS == 'true' && '-d' || '' }} --desc-cache desc-cache.json -o _site/data/current.json
           else
-            uv run yu_banner_pull.py --latest ${{ vars.DESCRIPTIONS == 'true' && '-d' || '' }} -o _site/data/current.json
+            uv run yu_banner_pull.py --latest ${{ vars.DESCRIPTIONS == 'true' && '-d' || '' }} --desc-cache desc-cache.json -o _site/data/current.json
           fi
+      - name: Save description cache
+        # Keyed by content, so a new entry is only written when descriptions actually change (~daily).
+        if: hashFiles('desc-cache.json') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: desc-cache.json
+          key: descriptions-${{ hashFiles('desc-cache.json') }}
       - run: cp index.html _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
