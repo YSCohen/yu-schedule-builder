@@ -130,6 +130,8 @@ main{display:grid;grid-template-columns:250px minmax(0,1fr) minmax(0,540px);gap:
 .raw td:last-child{overflow-wrap:anywhere}
 pre{background:var(--zone);padding:12px;border-radius:8px;overflow-x:auto;font-size:13px}
 .msg{font-size:14px;margin-top:8px;color:var(--warn)}
+.imgnote{font-size:13px;color:var(--mute)}
+.imgcv{display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:8px}
 #drop{position:fixed;inset:0;background:rgba(18,64,224,.88);color:#fff;display:none;align-items:center;justify-content:center;font:600 28px "Space Grotesk",sans-serif;z-index:30}
 #drop.on{display:flex}
 @media(max-width:1399px){
@@ -224,7 +226,7 @@ function norm(r){
  r=de(r);
  const mt=(r.meetingsFaculty||[]).map(m=>m.meetingTime||m).filter(Boolean);
  const meetings=mt.map(t=>({days:DAYK.map((k,i)=>t[k]?i:-1).filter(i=>i>=0),start:pt(t.beginTime),end:pt(t.endTime),
-  bldg:t.buildingDescription||t.building||'',room:t.room||'',type:t.meetingTypeDescription||t.meetingType||'',sd:pd(t.startDate),ed:pd(t.endDate),sdT:t.startDate||'',edT:t.endDate||''}));
+  bldg:t.buildingDescription||t.building||'',bcode:t.building||'',room:t.room||'',type:t.meetingTypeDescription||t.meetingType||'',sd:pd(t.startDate),ed:pd(t.endDate),sdT:t.startDate||'',edT:t.endDate||''}));
  const timed=meetings.filter(m=>m.start!=null&&m.end!=null&&m.days.length);
  const instr=[...new Set([...(r.faculty||[]),...(r.meetingsFaculty||[]).flatMap(m=>m.faculty||[])].map(f=>f.displayName).filter(Boolean))];
  const emails=[...new Set((r.faculty||[]).map(f=>f.emailAddress).filter(Boolean))];
@@ -343,14 +345,19 @@ let TIMES=[];
 function buildTimeSel(){TIMES=[];for(let m=calRange[0]*60;m<=calRange[1]*60;m+=30)TIMES.push(m)}
 function tsel(id,v){return `<select id="${id}"><option value="">Any</option>${TIMES.map(m=>{const x=hm(m);return`<option value="${m}" ${v===m?'selected':''}>${x.t} ${x.ap}</option>`}).join('')}</select>`}
 
+function clashSet(secs){const out=new Set();for(let a=0;a<secs.length;a++)for(let b=a+1;b<secs.length;b++)if(clash(secs[a].s,secs[b].s)){out.add(secs[a].s.key);out.add(secs[b].s.key)}return out}
+// Sort one day's events and split overlapping ones into side-by-side lanes: sets e.L (lane) and e.n (lanes in its cluster).
+function layoutDay(list){list.sort((a,b)=>a.m.start-b.m.start||b.m.end-a.m.end);
+ let cl=[],end=-1;const flush=()=>{const lanes=[];for(const e of cl){let L=lanes.findIndex(x=>x<=e.m.start);if(L<0){L=lanes.length;lanes.push(0)}lanes[L]=e.m.end;e.L=L}for(const e of cl)e.n=lanes.length;cl=[]};
+ for(const e of list){if(e.m.start>=end&&cl.length)flush();cl.push(e);end=Math.max(end,e.m.end)}flush();return list}
 function renderPlan(){
  if(!DS){$('#planbar').innerHTML='';$('#sum').innerHTML='';$('#cal').innerHTML='';$('#items').innerHTML='';return}
  const p=plan(),secs=p.items.map(i=>({i,s:BY.get(i.key)}));
  $('#planbar').innerHTML=renaming?`<input id="rn" value="${esc(p.name)}" aria-label="Plan name"><button class="btn sm pri" data-pa="rnok">Save</button>`:
   `<select id="planSel" aria-label="Plan">${P.list.map(x=>`<option value="${x.id}" ${x.id===p.id?'selected':''}>${esc(x.name)}</option>`).join('')}</select>
   <button class="btn sm" data-pa="new">New</button><button class="btn sm" data-pa="dup">Duplicate</button><button class="btn sm" data-pa="ren">Rename</button>
-  ${P.list.length>1?`<button class="btn sm" data-pa="del">${delArm?'Really delete?':'Delete'}</button>`:''}<button class="btn sm" data-pa="crn" style="margin-left:auto">Copy CRNs</button>`;
- const clashes=new Set();for(let a=0;a<secs.length;a++)for(let b=a+1;b<secs.length;b++)if(clash(secs[a].s,secs[b].s)){clashes.add(secs[a].s.key);clashes.add(secs[b].s.key)}
+  ${P.list.length>1?`<button class="btn sm" data-pa="del">${delArm?'Really delete?':'Delete'}</button>`:''}<button class="btn sm" data-pa="crn" style="margin-left:auto">Copy CRNs</button><button class="btn sm" data-pa="img">Save image</button>`;
+ const clashes=clashSet(secs);
  const cr=secs.reduce((t,x)=>t+x.s.credits,0),req=secs.filter(x=>x.i.req);
  $('#sum').innerHTML=`<div><b>${cr}</b> <span>credits</span></div><div><b>${secs.length}</b> <span>classes${req.length?` · ${req.length} required`:''}</span></div>${clashes.size?`<span class="bad">${clashes.size} classes overlap</span>`:''}<span id="copied"></span>`;
  // calendar
@@ -360,12 +367,9 @@ function renderPlan(){
  for(const {i,s} of secs)for(const m of s.timed)for(const d of m.days){const k=days.indexOf(d);if(k>=0)ev[k].push({s,m,i,ghost:false})}
  const pvClash=pv&&secs.some(x=>clash(pv,x.s));
  if(pv)for(const m of pv.timed)for(const d of m.days){const k=days.indexOf(d);if(k>=0)ev[k].push({s:pv,m,ghost:true})}
- const col=ev.map(list=>{list.sort((a,b)=>a.m.start-b.m.start||b.m.end-a.m.end);
-  let cl=[],end=-1,out='';const flush=()=>{const lanes=[];for(const e of cl){let L=lanes.findIndex(x=>x<=e.m.start);if(L<0){L=lanes.length;lanes.push(0)}lanes[L]=e.m.end;e.L=L}
-   for(const e of cl){const n=lanes.length,y=(e.m.start-top)/60*PX,h=Math.max(16,(e.m.end-e.m.start)/60*PX-2);
+ const col=ev.map(list=>layoutDay(list).map(e=>{const n=e.n,y=(e.m.start-top)/60*PX,h=Math.max(16,(e.m.end-e.m.start)/60*PX-2);
     const c=e.ghost?'':PAL[e.i.c%PAL.length],room=[e.m.bldg,e.m.room].filter(Boolean).join(' ');
-    out+=`<div class="blk${e.ghost?' ghost':''}${e.ghost?(pvClash?' clash':''):(clashes.has(e.s.key)?' clash':'')}${e.i&&e.i.req?' req':''}" ${e.ghost?'':`data-open="${esc(e.s.key)}"`} style="--c:${c};top:${y}px;height:${h}px;left:calc(${e.L/n*100}% + 2px);width:calc(${100/n}% - 4px)" title="${esc(e.s.code+' '+e.s.title+' · '+range(e.m.start,e.m.end)+(room?' · '+room:''))}"><b>${esc(e.s.code)}</b>${h>36?`<i>${hm(e.m.start).t}–${hm(e.m.end).t}</i>`:''}${h>58&&room?`<br><i>${esc(room)}</i>`:''}</div>`}cl=[]};
-  for(const e of list){if(e.m.start>=end&&cl.length)flush();cl.push(e);end=Math.max(end,e.m.end)}flush();return out});
+    return `<div class="blk${e.ghost?' ghost':''}${e.ghost?(pvClash?' clash':''):(clashes.has(e.s.key)?' clash':'')}${e.i&&e.i.req?' req':''}" ${e.ghost?'':`data-open="${esc(e.s.key)}"`} style="--c:${c};top:${y}px;height:${h}px;left:calc(${e.L/n*100}% + 2px);width:calc(${100/n}% - 4px)" title="${esc(e.s.code+' '+e.s.title+' · '+range(e.m.start,e.m.end)+(room?' · '+room:''))}"><b>${esc(e.s.code)}</b>${h>36?`<i>${hm(e.m.start).t}–${hm(e.m.end).t}</i>`:''}${h>58&&room?`<br><i>${esc(room)}</i>`:''}</div>`}).join(''));
  let gut='';for(let h=h0+1;h<h1;h++){const x=hm(h*60);gut+=`<span style="top:${(h-h0)*PX}px">${x.t.replace(':00','')}${x.ap[0].toLowerCase()}</span>`}
  $('#cal').innerHTML=`<div class="cal" style="--nd:${days.length};--px:${PX}px"><div class="calh"><div></div>${days.map(d=>`<div>${DN[d]}</div>`).join('')}</div>
   <div class="calb" style="height:${H}px"><div class="gut">${gut}</div>${col.map(c=>`<div class="day">${c}</div>`).join('')}</div></div>`;
@@ -394,6 +398,79 @@ function openModal(k){const s=BY.get(k);if(!s)return;const ip=inPlan(k);
  <h3>Description</h3><p>${s.desc?esc(s.desc):'<span style="color:var(--mute)">Not in this file. Pull with <code>-d</code> to include descriptions.</span>'}</p>
  <details><summary>All Banner fields (${flat.length})</summary><table class="raw">${flat.map(([a,b])=>`<tr><td>${esc(a)}</td><td>${esc(b)}</td></tr>`).join('')}</table></details>`;
  showOv()}
+/* image export */
+function imgModal(){const [a,b]=calRange;
+ const opt=(id,v)=>`<select id="${id}">${Array.from({length:b-a+1},(_,k)=>a+k).map(h=>{const x=hm(h*60);return`<option value="${h}" ${h===v?'selected':''}>${x.t} ${x.ap}</option>`}).join('')}</select>`;
+ $('#modal').innerHTML=`<div class="mhead"><h2>Save image</h2><button class="btn" data-close>Close</button></div>
+ <div class="ctl"><label>From ${opt('imgFrom',a)}</label><label>To ${opt('imgTo',b)}</label><button class="btn pri" id="imgDl" style="margin-left:auto">Download PNG</button></div>
+ <p class="imgnote">The image fits itself to your classes within these hours. Classes outside them are listed under the grid instead.</p><canvas id="imgCv" class="imgcv"></canvas>`;
+ showOv();drawSchedule($('#imgCv'),a,b)}
+// Draws the current plan in light colours. [lo,hi] is a limit: the grid trims to the hours (and Sun/Fri/Sat) that actually
+// have classes inside it; meetings entirely outside the limit go in a note below.
+// Short room label for the image: "B807", "SCW 1015" (bare room numbers get the building code), "Online", or the building name.
+function shortLoc(m){if(m.bcode==='ON')return'Online';if(m.bcode==='OFF')return'Off site';
+ if(m.room)return/^[A-Za-z]/.test(m.room)||!m.bcode?m.room:`${m.bcode} ${m.room}`;return m.bldg}
+async function drawSchedule(cv,lo,hi){await document.fonts.ready;
+ const C={bg:'#ffffff',ink:'#10131c',mute:'#5a6275',zone:'#eef2ff',line:'#d9dff0',line2:'#eceff8',warn:'#c4252c'};
+ const font=(w,sz,g)=>`${w} ${sz}px ${g?'"Space Grotesk"':'Inter'},sans-serif`;
+ const mix=(hex,a)=>{const n=parseInt(hex.slice(1),16);return`rgb(${[16,8,0].map(s=>Math.round(((n>>s)&255)*a+255*(1-a))).join(',')})`};
+ const p=plan(),secs=p.items.map(i=>({i,s:BY.get(i.key)})),clashes=clashSet(secs);
+ const inw=[],outside=[],notime=secs.filter(x=>!x.s.timed.length).map(x=>x.s.code);
+ for(const {i,s} of secs)for(const m of s.timed){
+  if(m.end<=lo*60||m.start>=hi*60)outside.push(`${dstr(m.days)} ${range(m.start,m.end)} · ${s.code}`);else inw.push({i,s,m})}
+ // Trim to the classes inside the limit (a class straddling the limit is still cut off at it).
+ const h0=inw.length?Math.max(lo,Math.floor(Math.min(...inw.map(x=>x.m.start))/60)):lo,
+  h1=inw.length?Math.min(hi,Math.ceil(Math.max(...inw.map(x=>x.m.end))/60)):hi,top=h0*60;
+ const used=new Set(inw.flatMap(x=>x.m.days)),days=[0,1,2,3,4,5,6].filter(d=>(d>=1&&d<=4)||used.has(d));
+ const ev=days.map(()=>[]);
+ for(const {i,s,m} of inw)for(const d of m.days){const k=days.indexOf(d);if(k>=0)ev[k].push({s,m,i,t:`${hm(m.start).t}–${hm(m.end).t}`,loc:shortLoc(m)})}
+ ev.forEach(layoutDay);
+ const ctx=cv.getContext('2d'),tw=(t,f)=>{ctx.font=f;return ctx.measureText(t).width};
+ // Only as wide as needed: each column fits its widest block text (times its lane count), plus room for the title.
+ const PAD=24,GUT=48,HEAD=30,PX=48,IP=14,ttl=DS.termDesc,sub=`${secs.reduce((t,x)=>t+x.s.credits,0)} credits · ${secs.length} classes`;
+ const need=Math.max(96,...ev.flat().map(e=>e.n*(Math.min(150,Math.max(tw(e.s.code,font(600,13,1)),tw(e.t,font(400,12)),tw(e.loc,font(400,12))))+16)));
+ const W=Math.ceil(Math.max(480,2*PAD+GUT+need*days.length,2*PAD+tw(ttl,font(600,24,1)),2*PAD+tw(sub,font(400,14))));
+ const gx=PAD,gy=PAD+64,gw=W-2*PAD,cw=(gw-GUT)/days.length,bodyY=gy+HEAD,T0=bodyY+IP,HB=(h1-h0)*PX,bodyH=HB+2*IP;
+ const wrap=t=>{ctx.font=font(400,14);const ls=[];let cur='';for(const w of t.split(' ')){const n=cur?cur+' '+w:w;if(cur&&ctx.measureText(n).width>gw){ls.push(cur);cur=w}else cur=n}if(cur)ls.push(cur);return ls};
+ const notes=[...(outside.length?wrap('Also: '+outside.join(', ')):[]),...(notime.length?wrap('No set time: '+notime.join(', ')):[])];
+ const H=bodyY+bodyH+(notes.length?14+notes.length*20:0)+PAD,S=4;
+ cv.width=W*S;cv.height=H*S;ctx.setTransform(S,0,0,S,0,0);
+ ctx.fillStyle=C.bg;ctx.fillRect(0,0,W,H);
+ // title
+ ctx.textAlign='left';ctx.textBaseline='alphabetic';
+ ctx.fillStyle=C.ink;ctx.font=font(600,24,1);ctx.fillText(ttl,PAD,PAD+22);
+ ctx.fillStyle=C.mute;ctx.font=font(400,14);ctx.fillText(sub,PAD,PAD+46);
+ // grid
+ ctx.save();ctx.beginPath();ctx.roundRect(gx,gy,gw,HEAD+bodyH,10);ctx.clip();
+ ctx.fillStyle=C.zone;ctx.fillRect(gx,gy,gw,HEAD);
+ ctx.font=font(600,13,1);ctx.fillStyle=C.ink;ctx.textAlign='center';ctx.textBaseline='middle';
+ days.forEach((d,k)=>ctx.fillText(DN[d],gx+GUT+cw*(k+.5),gy+HEAD/2));
+ ctx.lineWidth=1;ctx.strokeStyle=C.line2;ctx.beginPath();
+ for(let h=h0;h<=h1;h++){const y=T0+(h-h0)*PX+.5;ctx.moveTo(gx+GUT,y);ctx.lineTo(gx+gw,y)}
+ for(let k=1;k<days.length;k++){const x=Math.round(gx+GUT+cw*k)+.5;ctx.moveTo(x,bodyY);ctx.lineTo(x,bodyY+bodyH)}
+ ctx.stroke();ctx.strokeStyle=C.line;ctx.beginPath();ctx.moveTo(gx,bodyY+.5);ctx.lineTo(gx+gw,bodyY+.5);ctx.moveTo(gx+GUT+.5,bodyY);ctx.lineTo(gx+GUT+.5,bodyY+bodyH);ctx.stroke();
+ ctx.font=font(400,11);ctx.fillStyle=C.mute;ctx.textAlign='right';
+ for(let h=h0;h<=h1;h++){const x=hm(h*60);ctx.fillText(x.t.replace(':00','')+x.ap[0].toLowerCase(),gx+GUT-6,T0+(h-h0)*PX)}
+ // blocks, clipped to the chosen window
+ ctx.save();ctx.beginPath();ctx.rect(gx+GUT,T0,gw-GUT,HB);ctx.clip();ctx.textAlign='left';ctx.textBaseline='top';
+ ev.forEach((list,k)=>list.forEach(e=>{
+  const c=PAL[e.i.c%PAL.length],bw=cw/e.n,x=gx+GUT+cw*k+e.L*bw+2,w=bw-4,y=T0+(e.m.start-top)/60*PX+1,h=Math.max(16,(e.m.end-e.m.start)/60*PX-2);
+  const ty=Math.max(y,T0)+3,vis=Math.min(y+h,T0+HB)-Math.max(y,T0);
+  ctx.save();ctx.beginPath();ctx.roundRect(x,y,w,h,6);ctx.clip();
+  ctx.fillStyle=mix(c,e.i.req?.32:.18);ctx.fillRect(x,y,w,h);ctx.fillStyle=c;ctx.fillRect(x,y,4,h);
+  if(clashes.has(e.s.key)){ctx.strokeStyle=C.warn;ctx.lineWidth=2;ctx.strokeRect(x+1,y+1,w-2,h-2)}
+  ctx.fillStyle=C.ink;ctx.font=font(600,13,1);ctx.fillText(e.s.code,x+8,ty);
+  ctx.fillStyle=C.mute;ctx.font=font(400,12);
+  // Location shares the time's line when it fits, else gets its own line if the block is tall enough.
+  const both=e.loc&&ctx.measureText(`${e.t} · ${e.loc}`).width<=w-12;
+  if(vis>36)ctx.fillText(both?`${e.t} · ${e.loc}`:e.t,x+8,ty+16);
+  if(vis>=46&&e.loc&&!both)ctx.fillText(e.loc,x+8,ty+31);
+  ctx.restore()}));
+ ctx.restore();ctx.restore();
+ ctx.strokeStyle=C.line;ctx.lineWidth=1;ctx.beginPath();ctx.roundRect(gx+.5,gy+.5,gw-1,HEAD+bodyH-1,10);ctx.stroke();
+ // notes
+ ctx.font=font(400,14);ctx.fillStyle=C.mute;ctx.textAlign='left';ctx.textBaseline='top';
+ notes.forEach((l,n)=>ctx.fillText(l,PAD,bodyY+bodyH+14+n*20))}
 function showOv(){$('#ov').classList.add('on');setTimeout(()=>$('#modal').querySelector('button')?.focus(),0)}
 function closeOv(){$('#ov').classList.remove('on')}
 function helpModal(){$('#modal').innerHTML=`<div class="mhead"><h2>Get your term’s data</h2><button class="btn" data-close>Close</button></div>
@@ -421,6 +498,7 @@ document.addEventListener('click',e=>{
  if(e.target.closest('[data-close]')||e.target.id==='ov'){closeOv();return}
  const cp=e.target.closest('[data-copy]');if(cp){navigator.clipboard?.writeText($('#'+cp.dataset.copy).textContent).then(()=>cp.textContent='Copied',()=>{});return}
  if(e.target.id==='moreRes'){limit+=150;renderResults();return}
+ if(e.target.id==='imgDl'){$('#imgCv').toBlob(b=>{const u=URL.createObjectURL(b),l=document.createElement('a');l.href=u;l.download=`Schedule – ${DS.termDesc}.png`;l.click();setTimeout(()=>URL.revokeObjectURL(u),1000)},'image/png');return}
  const pa=e.target.closest('[data-pa]');if(pa){planAct(pa.dataset.pa);return}
  const o=e.target.closest('[data-open]')||e.target.closest('.row');if(o){openModal(o.dataset.open||o.dataset.k)}});
 function planAct(a){const p=plan(),id=Math.random().toString(36).slice(2,8);
@@ -432,8 +510,11 @@ function planAct(a){const p=plan(),id=Math.random().toString(36).slice(2,8);
  else if(a==='del'){if(!delArm){delArm=true;renderPlan();return}delArm=false;P.list=P.list.filter(x=>x!==p);P.active=P.list[0].id}
  else if(a==='crn'){const t=p.items.map(i=>BY.get(i.key).crn).join(', ');const out=$('#copied');
   if(!t){out.textContent='Plan is empty';return}navigator.clipboard?.writeText(t).then(()=>out.textContent='Copied: '+t,()=>out.textContent='CRNs: '+t)??(out.textContent='CRNs: '+t);return}
+ else if(a==='img'){if(!p.items.length){$('#copied').textContent='Plan is empty';return}imgModal();return}
  savePlans();renderAll()}
-document.addEventListener('change',e=>{if(e.target.id==='planSel'){P.active=e.target.value;delArm=false;savePlans();renderAll()}});
+document.addEventListener('change',e=>{if(e.target.id==='planSel'){P.active=e.target.value;delArm=false;savePlans();renderAll()}
+ if(e.target.id==='imgFrom'||e.target.id==='imgTo'){let a=+$('#imgFrom').value,b=+$('#imgTo').value;
+  if(b<=a){if(e.target.id==='imgFrom')b=Math.min(a+1,calRange[1]);a=Math.min(a,b-1);$('#imgFrom').value=a;$('#imgTo').value=b}drawSchedule($('#imgCv'),a,b)}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeOv();if(e.key==='Enter'&&e.target.id==='rn')planAct('rnok');if(e.key==='Enter'&&e.target.dataset?.clear){F.f[e.target.dataset.clear].clear();renderResults()}});
 $('#results').addEventListener('mouseover',e=>{const r=e.target.closest('.row');const k=r?r.dataset.k:null;if(k!==preview){preview=k;renderPlan()}});
 $('#results').addEventListener('mouseleave',()=>{if(preview){preview=null;renderPlan()}});
