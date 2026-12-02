@@ -208,14 +208,14 @@ const IDB={
 let DS=null,SEC=[],BY=new Map(),preview=null,limit=150;
 const F={q:'',fits:false,fitMode:'all',open:false,hidePlanned:false,sort:'code',group:'none',days:new Set([0,1,2,3,4,5,6]),from:null,to:null,f:{}};
 const FACETS=[
- {id:'attr',name:'Category',vals:s=>s.attrs.length?s.attrs.map(a=>a.desc):['(no category)']},
+ {id:'pot',name:'Part of term',vals:s=>[s.pot||'—']},
  {id:'subj',name:'Subject',vals:s=>[s.subjLabel]},
- {id:'credits',name:'Credits',vals:s=>[s.creditsText]},
+ {id:'attr',name:'Category',vals:s=>s.attrs.length?s.attrs.map(a=>a.desc):['(no category)']},
+ {id:'instr',name:'Instructor',vals:s=>s.instr.length?s.instr:['Staff / TBA']},
  {id:'campus',name:'Campus',vals:s=>[s.campus||'—']},
  {id:'method',name:'Instruction',vals:s=>[s.method||'—']},
  {id:'sched',name:'Type',vals:s=>[s.sched||'—']},
- {id:'pot',name:'Part of term',vals:s=>[s.pot||'—']},
- {id:'instr',name:'Instructor',vals:s=>s.instr.length?s.instr:['Staff / TBA']},
+ {id:'credits',name:'Credits',vals:s=>[s.creditsText]},
 ];
 FACETS.forEach(f=>F.f[f.id]=new Set());
 const showAll={};
