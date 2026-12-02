@@ -285,7 +285,7 @@ const facetOK=(s,skip)=>FACETS.every(f=>f.id===skip||!F.f[f.id].size||f.vals(s).
 function renderAll(){renderSrc();renderResults();renderPlan()}
 function renderSrc(){
  if(!DS){$('#src').innerHTML='No data loaded yet.';return}
- const when=DS.fetched?new Date(DS.fetched).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'';
+ const when=DS.fetched?new Date(DS.fetched).toLocaleString(undefined,{month:'short',day:'numeric',year:'numeric',hour:'numeric',minute:'2-digit'}):'';
  $('#src').innerHTML=DS.sample?`<b>${esc(DS.termDesc)}</b> · sample sections, not real YU data. Load your term file to replace them.`
   :`<b>${esc(DS.termDesc)}</b> · ${DS.n} sections${when?' · pulled '+esc(when):''}`;
 }
