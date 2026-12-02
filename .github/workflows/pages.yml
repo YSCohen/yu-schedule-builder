@@ -1,0 +1,49 @@
+name: Pull Banner & deploy
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 */6 * * *"   # every 6 hours (UTC)
+  workflow_dispatch:          # "Run workflow" button in the Actions tab
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Pull term from Banner
+        # Set a repo variable TERM (Settings → Secrets and variables → Actions → Variables)
+        # to pin a term like 202701; otherwise the newest term Banner lists is used.
+        run: |
+          mkdir -p _site/data
+          if [ -n "${{ vars.TERM }}" ]; then
+            uv run yu_banner_pull.py "${{ vars.TERM }}" ${{ vars.DESCRIPTIONS == 'true' && '-d' || '' }} -o _site/data/current.json
+          else
+            uv run yu_banner_pull.py --latest ${{ vars.DESCRIPTIONS == 'true' && '-d' || '' }} -o _site/data/current.json
+          fi
+      - run: cp index.html _site/
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
