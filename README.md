@@ -1,4 +1,4 @@
-# YU schedule builder
+# [YU schedule builder](https://yscohen.github.io/yu-schedule-builder/)
 
 Unofficial Coursicle-style schedule builder for Yeshiva University. Search every section, filter by category/subject/days/time,
 see what fits around your required classes, and lay it out on a weekly grid. Plans are saved in your browser.
@@ -20,4 +20,3 @@ Finals: YU only publishes finals as PDFs, so each term's schedule is transcribed
 # AI WARNING
 
 This project is 100% AI-generated. Use at your own risk 🙂
-
