@@ -13,7 +13,7 @@ JSON files that the schedule builder page can load.
     uv run yu_banner_pull.py 202609 202701 --out-dir data   # several terms + data/terms.json index
     uv run yu_banner_pull.py 202701 -d --desc-cache cache   # reuse descriptions < 24h old (cache/<term>.json)
 
-Output: yu-<term>.json  ({"term", "termDesc", "fetched", "sections": [...raw Banner records...]})
+Output: yu-<term>.json  ({"term", "termDesc", "fetched", "partsOfTerm": {code: description}, "sections": [...raw Banner records...]})
 """
 
 from __future__ import annotations
@@ -97,6 +97,16 @@ def fetch_sections(c: httpx.Client, term: str, uid: str) -> list[dict]:
         time.sleep(0.5)
 
 
+def fetch_parts_of_term(c: httpx.Client, term: str) -> dict[str, str]:
+    """Part-of-term code → description (e.g. "YC1" → "Yeshiva College Full Session …"). Optional: {} on failure."""
+    try:
+        r = c.get(f"{BASE}/classSearch/get_partOfTerm", params={"searchTerm": "", "term": term, "offset": 1, "max": 500})
+        r.raise_for_status()
+        return {p["code"]: p["description"] for p in r.json()}
+    except (httpx.HTTPError, ValueError, KeyError, TypeError):
+        return {}
+
+
 def strip_html(s: str) -> str:
     s = re.sub(r"<br\s*/?>", "\n", s, flags=re.I)
     s = re.sub(r"<[^>]+>", "", s)
@@ -156,6 +166,7 @@ def pull_term(term: str, desc: str, a: argparse.Namespace) -> dict:
         sections = fetch_sections(c, term, uid)
         if not sections:
             sys.exit(f"No sections returned for {term}. Is the term published in class search yet?")
+        parts = fetch_parts_of_term(c, term)
         if a.descriptions:
             cache_path = os.path.join(a.desc_cache, f"{term}.json") if a.desc_cache else None
             cached, cache_fetched = load_desc_cache(cache_path, term, a.desc_max_age)
@@ -165,7 +176,8 @@ def pull_term(term: str, desc: str, a: argparse.Namespace) -> dict:
                 with open(cache_path, "w", encoding="utf-8") as f:
                     json.dump({"term": term, "fetched": cache_fetched or datetime.now(timezone.utc).isoformat(timespec="seconds"),
                                "descriptions": descs}, f, ensure_ascii=False, sort_keys=True)
-    return {"term": term, "termDesc": desc, "fetched": datetime.now(timezone.utc).isoformat(timespec="seconds"), "sections": sections}
+    return {"term": term, "termDesc": desc, "fetched": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "partsOfTerm": parts, "sections": sections}
 
 
 def write_json(path: str, obj) -> None:

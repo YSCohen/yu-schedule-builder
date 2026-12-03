@@ -18,7 +18,7 @@ const IDB={
 let DS=null,SEC=[],BY=new Map(),preview=null,limit=150;
 const F={q:'',fits:false,fitMode:'all',open:false,hidePlanned:false,sort:'code',group:'none',days:new Set([0,1,2,3,4,5,6]),from:null,to:null,f:{}};
 const FACETS=[
- {id:'pot',name:'Part of term',vals:s=>[s.pot||'—']},
+ {id:'pot',name:'Part of term',vals:s=>[s.pot||'—'],tip:v=>DS.pots[v]},
  {id:'subj',name:'Subject',vals:s=>[s.subjLabel]},
  {id:'attr',name:'Category',vals:s=>s.attrs.length?s.attrs.map(a=>a.desc):['(no category)']},
  {id:'instr',name:'Instructor',vals:s=>s.instr.length?s.instr:['Staff / TBA']},
@@ -28,7 +28,7 @@ const FACETS=[
  {id:'credits',name:'Credits',vals:s=>[s.creditsText]},
 ];
 FACETS.forEach(f=>F.f[f.id]=new Set());
-const showAll={};
+const showAll={};let FQ='';
 
 const TA=document.createElement('textarea');
 const de=o=>{if(typeof o==='string'){if(!o.includes('&'))return o;TA.innerHTML=o;return TA.value}
@@ -59,7 +59,7 @@ function ingest(obj,source){
  let arr=Array.isArray(obj)?obj:obj.sections||obj.data;
  if(!Array.isArray(arr)||!arr.length||!arr[0].courseReferenceNumber)throw new Error('That doesn’t look like Banner section data (no courseReferenceNumber found).');
  const first=arr[0];
- DS={term:obj.term||first.term||'',termDesc:obj.termDesc||first.termDesc||first.term||'',fetched:obj.fetched||'',sample:!!obj.sample,source,n:arr.length};
+ DS={term:obj.term||first.term||'',termDesc:obj.termDesc||first.termDesc||first.term||'',fetched:obj.fetched||'',sample:!!obj.sample,source,n:arr.length,pots:obj.partsOfTerm||{}};
  SEC=arr.map(norm);BY=new Map(SEC.map(s=>[s.key,s]));
  FACETS.forEach(f=>F.f[f.id].clear());
  const anyTime=SEC.flatMap(s=>s.timed);
@@ -114,15 +114,17 @@ function renderResults(){
  if(!DS){$('#results').innerHTML='<div class="empty">Load a term file to start.</div>';$('#count').textContent='';$('#fgrid').innerHTML='';return}
  const ctx=ctxNow(),base=SEC.filter(s=>baseOK(s,ctx));
  // facets with counts that respect every other active filter
- $('#fgrid').innerHTML=dayTimeHTML()+FACETS.map(f=>{
+ const fq=FQ.trim().toLowerCase();
+ $('#fgrid').innerHTML=(fq?'':dayTimeHTML())+FACETS.map(f=>{
   const cnt=new Map();for(const s of base)if(facetOK(s,f.id))for(const v of new Set(f.vals(s)))cnt.set(v,(cnt.get(v)||0)+1);
   for(const v of F.f[f.id])if(!cnt.has(v))cnt.set(v,0);
-  const vals=[...cnt].sort((a,b)=>f.id==='credits'?parseFloat(a[0])-parseFloat(b[0]):f.id==='attr'||f.id==='subj'||f.id==='instr'?a[0].localeCompare(b[0]):b[1]-a[1]);
+  const vals=[...cnt].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
   if(vals.length<2&&!F.f[f.id].size)return'';
-  const cap=showAll[f.id]?1e9:14,sel=F.f[f.id];
+  if(fq){const m=v=>(v+' '+(f.tip?.(v)||'')).toLowerCase().includes(fq),hit=vals.filter(([v])=>m(v)||F.f[f.id].has(v));if(!hit.some(([v])=>m(v)))return'';vals.splice(0,vals.length,...hit)}
+  const cap=showAll[f.id]||fq?1e9:0,sel=F.f[f.id],shown=vals.filter(([v],i)=>i<cap||sel.has(v));
   return `<div class="fg"><h3>${f.name}${sel.size?`<small data-clear="${f.id}" role="button" tabindex="0">clear ${sel.size}</small>`:''}</h3><div class="chips">${
-   vals.slice(0,cap).map(([v,n])=>`<button class="chip" data-f="${f.id}" data-v="${esc(v)}" aria-pressed="${sel.has(v)}" ${!n&&!sel.has(v)?'disabled':''}>${esc(v)}<span>${n}</span></button>`).join('')}</div>${
-   vals.length>cap?`<button class="more" data-more="${f.id}">Show all ${vals.length}</button>`:''}</div>`}).join('');
+   shown.map(([v,n])=>`<button class="chip" data-f="${f.id}" data-v="${esc(v)}"${f.tip?.(v)?` title="${esc(f.tip(v))}"`:''} aria-pressed="${sel.has(v)}" ${!n&&!sel.has(v)?'disabled':''}>${esc(v)}<span>${n}</span></button>`).join('')}</div>${
+   fq?'':showAll[f.id]?`<button class="more" data-more="${f.id}">Show fewer</button>`:vals.length>shown.length?`<button class="more" data-more="${f.id}">Show all ${vals.length}</button>`:''}</div>`}).join('')||(fq?'<div class="empty">No filters match.</div>':'');
  let res=base.filter(s=>facetOK(s));
  const nAct=FACETS.reduce((a,f)=>a+F.f[f.id].size,0)+(F.days.size<7?1:0)+(F.from!=null)+(F.to!=null);
  $('#ffold').textContent=nAct?`Filters (${nAct})`:'Filters';
@@ -209,7 +211,7 @@ function openModal(k){const s=BY.get(k);if(!s)return;const ip=inPlan(k);
  <div style="display:flex;gap:8px"><button class="btn ${ip?'':'pri'}" data-add="${esc(k)}">${ip?'Remove':'Add to plan'}</button><button class="btn" data-close>Close</button></div></div>
  <div class="kv"><div><small>Credits</small>${esc(s.creditsText)}</div><div><small>Seats</small>${s.avail!=null?`${s.avail} open of ${s.max} (${s.enr} enrolled)`:'—'}</div>
  <div><small>Waitlist</small>${s.waitCap?`${s.waitCount} of ${s.waitCap}`:'None'}</div><div><small>Campus</small>${esc(s.campus||'—')}</div>
- <div><small>Instruction</small>${esc(s.method||'—')}</div><div><small>Type</small>${esc(s.sched||'—')}</div><div><small>Part of term</small>${esc(s.pot||'—')}</div><div><small>Subject</small>${esc(s.subjLabel)}</div></div>
+ <div><small>Instruction</small>${esc(s.method||'—')}</div><div><small>Type</small>${esc(s.sched||'—')}</div><div><small>Part of term</small><span title="${esc(DS.pots[s.pot]||'')}">${esc(s.pot||'—')}</span></div><div><small>Subject</small>${esc(s.subjLabel)}</div></div>
  <h3>Meetings</h3><table><thead><tr><th>Days</th><th>Time</th><th>Where</th><th>Type</th><th>Dates</th></tr></thead><tbody>${s.meetings.map(m=>`<tr><td>${m.days.length?dstr(m.days):'—'}</td><td>${m.start!=null?range(m.start,m.end):'TBA'}</td><td>${esc([m.bldg,m.room].filter(Boolean).join(' ')||'—')}</td><td>${esc(m.type||'—')}</td><td>${esc(m.sdT)}${m.edT?' – '+esc(m.edT):''}</td></tr>`).join('')||'<tr><td colspan="5">No meetings listed</td></tr>'}</tbody></table>
  <h3>Instructor${s.instr.length>1?'s':''}</h3><p>${s.instr.length?s.instr.map(esc).join(', '):'Staff / TBA'}${s.emails.length?` <span style="color:var(--mute)">· ${s.emails.map(esc).join(', ')}</span>`:''}</p>
  ${s.attrs.length?`<h3>Categories</h3><p>${s.attrs.map(a=>`<span class="tag">${esc(a.desc)} <span style="opacity:.6">${esc(a.code)}</span></span>`).join('')}</p>`:''}
@@ -382,13 +384,14 @@ async function loadText(txt,source){try{const o=JSON.parse(txt);ingest(o,source)
 
 /* events */
 $('#q').addEventListener('input',e=>{clearTimeout(qT);qT=setTimeout(()=>{F.q=e.target.value;limit=150;renderResults()},120)});let qT;
+let fT;$('#fq').addEventListener('input',e=>{clearTimeout(fT);fT=setTimeout(()=>{FQ=e.target.value;renderResults()},120)});
 ['fits','open','hidePlanned'].forEach(id=>$('#'+id).addEventListener('change',e=>{F[id]=e.target.checked;limit=150;renderResults()}));
 ['fitMode','sort','group'].forEach(id=>$('#'+id).addEventListener('change',e=>{F[id]=e.target.value;renderResults()}));
 $('#ffold').addEventListener('click',()=>$('#facets').classList.toggle('show'));
 $('#facets').addEventListener('click',e=>{const c=e.target.closest('[data-f]'),d=e.target.closest('[data-day]'),cl=e.target.closest('[data-clear]'),m=e.target.closest('[data-more]');
  if(c){const s=F.f[c.dataset.f];s.has(c.dataset.v)?s.delete(c.dataset.v):s.add(c.dataset.v)}
  else if(d){const n=+d.dataset.day;F.days.has(n)?F.days.delete(n):F.days.add(n)}
- else if(cl)F.f[cl.dataset.clear].clear();else if(m)showAll[m.dataset.more]=true;else return;limit=150;renderResults()});
+ else if(cl)F.f[cl.dataset.clear].clear();else if(m)showAll[m.dataset.more]=!showAll[m.dataset.more];else return;limit=150;renderResults()});
 $('#facets').addEventListener('change',e=>{if(e.target.id==='tFrom')F.from=e.target.value?+e.target.value:null;else if(e.target.id==='tTo')F.to=e.target.value?+e.target.value:null;else return;renderResults()});
 document.addEventListener('click',e=>{
  const a=e.target.closest('[data-add]');if(a){toggle(a.dataset.add);if(a.closest('#modal'))openModal(a.dataset.add);return}
