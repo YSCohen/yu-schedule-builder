@@ -9,6 +9,9 @@ Data comes from YU's public Banner class search and is refreshed every 30 minute
 The semesters published are set by the repo variable `TERMS` (e.g. `202609 202701`); the page shows a dropdown to switch
 between them. Without it, only the newest term is published.
 
+Finals: YU only publishes finals as PDFs, so each term's schedule is transcribed into `finals/<term>.json`
+(rules matched against section codes; see `finals/202609.json`). A term without that file just has no Finals button.
+
 ## Run local
 
     uv run yu_banner_pull.py 202609 202701 --out-dir data

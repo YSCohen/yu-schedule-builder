@@ -44,7 +44,7 @@ jobs:
         with:
           path: desc-cache
           key: descriptions-v2-${{ hashFiles('desc-cache/**') }}
-      - run: cp index.html _site/
+      - run: cp -r index.html finals _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

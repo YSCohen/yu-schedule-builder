@@ -1,0 +1,65 @@
+{
+  "term": "202609",
+  "tentative": true,
+  "campuses": [
+    {
+      "name": "Wilf",
+      "match": "Wilf",
+      "schools": ["Yeshiva College", "Sy Syms"],
+      "durations": { "Yeshiva College": 135, "Sy Syms": 135 },
+      "source": { "label": "Wilf Campus – Fall 2026 exam schedule", "url": "https://www.yu.edu/sites/default/files/inline-files/FALL%202026%20FINAL%20EXAMS%20for%20YC%20and%20Syms-2.pdf" },
+      "notes": [
+        { "text": "Sections ending in 2 or 3 have their exam with the matching section ending in 1 (e.g. 232 with 231)." }
+      ],
+      "rules": [
+        { "type": ["Lab"], "status": "instructor" },
+        { "course": ["ACC 1001", "FIN 1001"], "exam": { "date": "2027-01-03", "start": "09:30" } },
+        { "course": ["IDS 1131", "IDS 1556"], "exam": { "date": "2027-01-03", "start": "13:00" } },
+        { "subject": ["HEB"], "exam": { "date": "2026-12-31", "start": "13:00" } },
+        { "section": "^IB", "exam": { "date": "2026-12-31", "start": "13:00" } },
+        { "section": "^51[123]$", "school": "Sy Syms", "exam": { "date": "2026-12-31", "start": "09:30" } },
+        { "section": "^51[123]$", "school": "Yeshiva College", "exam": { "date": "2026-12-30", "start": "13:00" } },
+        { "section": "^24[123]$", "exam": { "date": "2026-12-28", "start": "09:30" } },
+        { "section": "^4[56][123]$", "exam": { "date": "2026-12-28", "start": "13:00" } },
+        { "section": "^34[123]$", "exam": { "date": "2026-12-29", "start": "09:30" } },
+        { "section": "^21[123]$", "exam": { "date": "2026-12-29", "start": "13:00" } },
+        { "section": "^33[123]$", "exam": { "date": "2026-12-30", "start": "09:30" } },
+        { "section": "^31[123]$", "exam": { "date": "2026-12-30", "start": "13:00" } },
+        { "section": "^62[123]$", "exam": { "date": "2026-12-31", "start": "09:30" } },
+        { "section": "^(35|36|55)[123]$", "exam": { "date": "2027-01-04", "start": "09:30" } },
+        { "section": "^(25|26)[123]$", "exam": { "date": "2027-01-04", "start": "13:00" } },
+        { "section": "^(23[123]|432)$", "exam": { "date": "2027-01-05", "start": "09:30" } },
+        { "section": "^56[123]$", "exam": { "date": "2027-01-05", "start": "13:00" } }
+      ]
+    },
+    {
+      "name": "Beren",
+      "match": "Beren",
+      "schools": ["Stern College", "Sy Syms"],
+      "durations": { "Stern College": 120, "Sy Syms": 135 },
+      "source": { "label": "Beren Campus – Fall 2026 exam schedule (edited 9/9/26)", "url": "https://www.yu.edu/sites/default/files/inline-files/12%20%20%5BBack%20Cover%5D%20Final%20Exam%20Sched%20-%20Fall%202026%209.9.pdf" },
+      "notes": [
+        { "text": "Only sections whose code is exactly a schedule letter (optionally with one digit, e.g. B, D1) are matched; other codes are listed as not in the schedule. The PDF's “GH” and “PQ” are read as sections G/H and P/Q (no section is literally coded GH or PQ)." }
+      ],
+      "rules": [
+        { "type": ["Lab", "Seminar"], "status": "none" },
+        { "course": ["ENGL 1100", "SPEE 1010", "ENGL 1200", "INDS 1250", "PSYC 3214", "COM 6007",
+                     "ARTS 2201", "ARTS 2301", "ARTS 2511", "ARTS 2703", "ARTS 2901", "ARTS 3009", "ARTS 3014", "ARTS 4974", "ARTS 4975"], "status": "none" },
+        { "course": ["ACC 1001", "FIN 1001"], "exam": { "date": "2027-01-03", "start": "09:00", "dur": 135 } },
+        { "course": ["IDS 1131", "IDS 1556"], "exam": { "date": "2027-01-03", "start": "13:00", "dur": 135 } },
+        { "subject": ["HEBR"], "exam": { "date": "2026-12-31", "start": "13:00" } },
+        { "section": "^B\\d?$", "exam": { "date": "2026-12-28", "start": "09:00" } },
+        { "section": "^D\\d?$", "exam": { "date": "2026-12-28", "start": "13:00" } },
+        { "section": "^L\\d?$", "exam": { "date": "2026-12-29", "start": "09:00" } },
+        { "section": "^N\\d?$", "exam": { "date": "2026-12-29", "start": "13:00" } },
+        { "section": "^C\\d?$", "exam": { "date": "2026-12-30", "start": "09:00" } },
+        { "section": "^E\\d?$", "exam": { "date": "2026-12-30", "start": "13:00" } },
+        { "section": "^(J|G|H|GH)\\d?$", "exam": { "date": "2026-12-31", "start": "09:00" } },
+        { "section": "^(A|P|Q|PQ)\\d?$", "exam": { "date": "2027-01-04", "start": "09:00" } },
+        { "section": "^F\\d?$", "exam": { "date": "2027-01-04", "start": "13:00" } },
+        { "section": "^K\\d?$", "exam": { "date": "2027-01-05", "start": "09:00" } },
+        { "section": "^M\\d?$", "exam": { "date": "2027-01-05", "start": "13:00" } }
+      ]
+    }
+  ]
+}
